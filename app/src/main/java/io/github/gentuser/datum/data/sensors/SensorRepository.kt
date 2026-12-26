@@ -271,6 +271,9 @@ class SensorRepository(
     private var previousProximityIsNear: Boolean? = null
     private val proximityGate = RateGate(33L)
     private var pendingProximityCount: Long? = null
+    // Binary proximity sensors only ever report 0f (near) or maximumRange
+    // (far); an intermediate reading proves this one is continuous.
+    private var proximityIsBinary: Boolean? = null
 
     private var audioJob: Job? = null
     private var radioJob: Job? = null
@@ -293,6 +296,10 @@ class SensorRepository(
     fun start() {
         if (running) return
         running = true
+        // Drop the stale near/far edge state so an object already in range
+        // at (re)start does not count as a fresh approach.
+        previousProximityIsNear = null
+        pendingProximityCount = null
         sensorManager.getSensorList(Sensor.TYPE_ALL).forEach { sensor ->
             // High-rate channels get GAME cadence so smoothing/peaks see the
             // true signal; slow sensors keep UI cadence (or NORMAL for
@@ -306,6 +313,9 @@ class SensorRepository(
                 Sensor.TYPE_GYROSCOPE -> SensorManager.SENSOR_DELAY_GAME
                 Sensor.TYPE_PRESSURE,
                 Sensor.TYPE_LIGHT -> SensorManager.SENSOR_DELAY_NORMAL
+                // Proximity is a low-rate, edge-triggered sensor: UI cadence
+                // is ample and keeps the near/far state fresh without churn.
+                Sensor.TYPE_PROXIMITY -> SensorManager.SENSOR_DELAY_UI
                 else -> SensorManager.SENSOR_DELAY_UI
             }
             sensorManager.registerListener(this, sensor, delay)
@@ -387,7 +397,7 @@ class SensorRepository(
             }
             Sensor.TYPE_PROXIMITY -> {
                 val dist = event.values.getOrNull(0) ?: 0f
-                val maxR = event.sensor.maximumRange
+                val maxR = event.sensor.maximumRange.takeIf { it > 0f } ?: 5f
                 processProximityData(dist, maxR)
             }
             Sensor.TYPE_AMBIENT_TEMPERATURE -> {
@@ -831,11 +841,27 @@ class SensorRepository(
 
     private fun processProximityData(distCm: Float, maxRangeCm: Float) {
         val current = _proximityCounterState.value
-        val isNearNow = distCm < maxRangeCm
+        val effectiveMaxRange = if (maxRangeCm > 0f) maxRangeCm else 5f
 
-        // Edge-triggered counting: every event is inspected so no crossing
-        // is lost, but emission is gated to ~30 Hz.
-        if (previousProximityIsNear == true && !isNearNow) {
+        // Binary sensors only ever report 0f (near) or maximumRange (far);
+        // the first intermediate reading proves this one is continuous, and
+        // the threshold is picked accordingly before classifying this event.
+        if (distCm >= 0f && distCm != 0f && distCm != effectiveMaxRange) {
+            proximityIsBinary = false
+        } else if (proximityIsBinary == null) {
+            proximityIsBinary = true
+        }
+        val threshold = if (proximityIsBinary == true) {
+            effectiveMaxRange / 2f
+        } else {
+            minOf(effectiveMaxRange, 5f)
+        }
+        val isNearNow = distCm >= 0f && distCm < threshold
+
+        // Rising-edge counting only: far -> near (object approaching).
+        // Every event is inspected so no crossing is lost, but emission is
+        // gated to ~30 Hz; holding an object in range never double-counts.
+        if (previousProximityIsNear == false && isNearNow) {
             pendingProximityCount = (pendingProximityCount ?: current.count) + 1L
         }
         previousProximityIsNear = isNearNow
@@ -845,12 +871,14 @@ class SensorRepository(
             count = pendingProximityCount ?: current.count,
             isNear = isNearNow,
             distanceCm = distCm,
-            maxRangeCm = maxRangeCm
+            maxRangeCm = effectiveMaxRange
         )
         pendingProximityCount = null
     }
 
     fun resetProximityCounter() {
+        pendingProximityCount = null
+        previousProximityIsNear = null
         _proximityCounterState.value = _proximityCounterState.value.copy(count = 0L)
     }
 

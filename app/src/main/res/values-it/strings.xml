@@ -131,6 +131,7 @@
     <string name="proximity_label">PROSSIMITÀ</string>
     <string name="proximity_near">VICINO</string>
     <string name="proximity_far">LONTANO</string>
+    <string name="proximity_state_label">STATO</string>
     <string name="proximity_trigger_count">Attivazioni: %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Reimposta</string>

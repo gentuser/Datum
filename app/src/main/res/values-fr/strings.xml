@@ -131,6 +131,7 @@
     <string name="proximity_label">PROXIMITÉ</string>
     <string name="proximity_near">PRÈS</string>
     <string name="proximity_far">LOIN</string>
+    <string name="proximity_state_label">ÉTAT</string>
     <string name="proximity_trigger_count">Déclenchements : %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Réinitialiser</string>

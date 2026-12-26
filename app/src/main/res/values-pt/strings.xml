@@ -131,6 +131,7 @@
     <string name="proximity_label">PROXIMIDADE</string>
     <string name="proximity_near">PERTO</string>
     <string name="proximity_far">LONGE</string>
+    <string name="proximity_state_label">ESTADO</string>
     <string name="proximity_trigger_count">Gatilhos: %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Repor</string>

@@ -147,6 +147,7 @@
     <string name="proximity_label">PROXIMITY</string>
     <string name="proximity_near">NEAR</string>
     <string name="proximity_far">FAR</string>
+    <string name="proximity_state_label">STATE</string>
     <string name="proximity_trigger_count">Triggers: %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Reset Proximity Counter</string>

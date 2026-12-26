@@ -131,6 +131,7 @@
     <string name="proximity_label">NÄHE</string>
     <string name="proximity_near">NAH</string>
     <string name="proximity_far">WEIT</string>
+    <string name="proximity_state_label">STATUS</string>
     <string name="proximity_trigger_count">Auslösungen: %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Zurücksetzen</string>

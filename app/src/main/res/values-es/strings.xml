@@ -131,6 +131,7 @@
     <string name="proximity_label">PROXIMIDAD</string>
     <string name="proximity_near">CERCA</string>
     <string name="proximity_far">LEJOS</string>
+    <string name="proximity_state_label">ESTADO</string>
     <string name="proximity_trigger_count">Activaciones: %1$d</string>
     <string name="proximity_distance_format">%1$.2f cm</string>
     <string name="proximity_reset">Restablecer</string>
