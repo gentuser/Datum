@@ -1339,7 +1339,7 @@ fun SolarAlignerToolView(
                         state.targetAzimuthDeg, state.azimuthDeltaDeg
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp, letterSpacing = 0.sp,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1366,7 +1366,7 @@ fun SolarAlignerToolView(
                         state.targetTiltDeg, state.tiltDeltaDeg
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp, letterSpacing = 0.sp,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                 )
             }

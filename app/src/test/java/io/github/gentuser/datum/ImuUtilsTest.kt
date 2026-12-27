@@ -10,6 +10,7 @@ import io.github.gentuser.datum.util.calculateMagneticFluxUt
 import io.github.gentuser.datum.util.calculatePitchDeg
 import io.github.gentuser.datum.util.calculateRollDeg
 import io.github.gentuser.datum.util.calculateTiltDeg
+import io.github.gentuser.datum.util.calculateTiltFromGravity
 import io.github.gentuser.datum.util.mps2ToGForce
 import io.github.gentuser.datum.util.shortestAngleDeltaDeg
 import org.junit.Assert.assertEquals
@@ -79,6 +80,35 @@ class ImuUtilsTest {
     fun tiltDeg_flatDevice_returnsZero() {
         val tilt = calculateTiltDeg(0f, 0f)
         assertEquals(0f, tilt, 0.1f)
+    }
+
+    @Test
+    fun tiltFromGravity_flatScreenUp_returnsZero() {
+        assertEquals(0f, calculateTiltFromGravity(0f, 0f, 9.8f), 0.1f)
+    }
+
+    @Test
+    fun tiltFromGravity_vertical_returns90() {
+        assertEquals(90f, calculateTiltFromGravity(9.8f, 0f, 0f), 0.1f)
+        assertEquals(90f, calculateTiltFromGravity(0f, 9.8f, 0f), 0.1f)
+    }
+
+    @Test
+    fun tiltFromGravity_halfTilt_returns45() {
+        // gz = g * cos(45°), horizontal component = g * sin(45°)
+        assertEquals(45f, calculateTiltFromGravity(6.93f, 0f, 6.93f), 0.5f)
+    }
+
+    @Test
+    fun tiltFromGravity_screenDownFlat_returnsZero() {
+        // Folded to 0..90°: a face-down flat device is the same panel tilt
+        // as face-up flat, not 180°.
+        assertEquals(0f, calculateTiltFromGravity(0f, 0f, -9.8f), 0.1f)
+    }
+
+    @Test
+    fun tiltFromGravity_zeroVector_returnsZero() {
+        assertEquals(0f, calculateTiltFromGravity(0f, 0f, 0f), 0.001f)
     }
 
     @Test

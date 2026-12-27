@@ -282,7 +282,7 @@
     <string name="aligner_azimuth_label">AZIMUTH</string>
     <string name="aligner_tilt_label">TILT</string>
     <string name="aligner_current_format">%1$.1f°</string>
-    <string name="aligner_target_delta_format">TGT %1$.0f° • Δ %2$+.1f°</string>
+    <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
     <string name="set_target_alignment_title">Set Target Alignment</string>
     <string name="target_azimuth_label">Target Azimuth (0° - 360°)</string>
     <string name="target_tilt_label">Target Tilt Angle (0° - 90°)</string>

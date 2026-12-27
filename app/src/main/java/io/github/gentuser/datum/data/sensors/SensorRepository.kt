@@ -41,7 +41,7 @@ import io.github.gentuser.datum.util.calculateMagnitude
 import io.github.gentuser.datum.util.calculateMagneticFluxUt
 import io.github.gentuser.datum.util.calculatePitchDeg
 import io.github.gentuser.datum.util.calculateRollDeg
-import io.github.gentuser.datum.util.calculateTiltDeg
+import io.github.gentuser.datum.util.calculateTiltFromGravity
 import io.github.gentuser.datum.util.computeRmsDb
 import io.github.gentuser.datum.util.computeSpectrumBins
 import io.github.gentuser.datum.util.evaluatePressureTrend
@@ -213,6 +213,11 @@ class SensorRepository(
 
     private var lastAccelerometer: FloatArray? = null
     private var lastMagnetometer: FloatArray? = null
+    // Latest gravity vector: raw TYPE_GRAVITY when available, otherwise a
+    // low-pass filtered TYPE_ACCELEROMETER vector (see updateGravityFallback).
+    // Solar-aligner tilt is computed from this directly, not from the
+    // remapped compass pitch/roll.
+    private var lastGravity: FloatArray? = null
     private val highPassFilter = HighPassFilter(0.85f)
 
     // UI cadence / smoothing: raw events still feed the filters and peak
@@ -227,10 +232,12 @@ class SensorRepository(
     private val compassGate = RateGate(33L)
     private val solarAlignerGate = RateGate(33L)
     // Solar aligner smoothing: circular EMA for azimuth (alpha 0.12) so
-    // 0°/360° crossings glide, scalar EMA for tilt. Null azimuth means
-    // "no sample yet" — the first reading passes through untouched.
+    // 0°/360° crossings glide, scalar EMA for tilt at alpha 0.2 so tilting
+    // the phone up/down moves INCLINAZIONE immediately instead of lagging
+    // behind a heavy filter. Null azimuth means "no sample yet" — the
+    // first reading passes through untouched.
     private var solarAzimuthDeg: Float? = null
-    private val solarTiltFilter = EmaFilter(0.12f)
+    private val solarTiltFilter = EmaFilter(0.2f)
 
     private val spiritPitchFilter = EmaFilter(0.18f)
     private val spiritRollFilter = EmaFilter(0.18f)
@@ -367,13 +374,27 @@ class SensorRepository(
                 updateCompassFromRotationVector(event.values)
             }
             Sensor.TYPE_GRAVITY -> {
+                lastGravity = event.values.copyOf()
                 updateSpiritLevel(event.values[0], event.values[1], event.values[2])
+                // Tilt source for the solar aligner: feed it from gravity
+                // directly, not only via the compass publish path.
+                updateSolarAligner()
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 lastAccelerometer = event.values.copyOf()
+                val hasGravitySensor =
+                    sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY) != null
+                if (!hasGravitySensor) {
+                    // No dedicated gravity sensor: low-pass the raw
+                    // accelerometer into the gravity estimate used for tilt.
+                    updateGravityFallback(event.values)
+                }
                 updateCompassFromAccelMag()
-                if (sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY) == null) {
+                if (!hasGravitySensor) {
                     updateSpiritLevel(event.values[0], event.values[1], event.values[2])
+                    // Compass publish may not have run (e.g. no magnetometer);
+                    // still refresh the aligner from the gravity estimate.
+                    updateSolarAligner()
                 }
                 processAccelerometerForSeismograph(event.values)
                 processFallbackStepDetector(event.values, event.timestamp / 1_000_000L)
@@ -433,7 +454,9 @@ class SensorRepository(
         if (!compassGate.allow()) return
         val smoothed = smoothAzimuthDeg(_compassState.value?.azimuthDeg, az)
         _compassState.value = CompassState(azimuthDeg = smoothed, pitchDeg = smoothedPitch, rollDeg = smoothedRoll)
-        if (solarAlignerGate.allow()) updateSolarAligner()
+        // updateSolarAligner() gates itself; azimuth is the only input it
+        // takes from here — tilt comes from the gravity vector.
+        updateSolarAligner()
     }
 
     private fun updateCompassFromRotationVector(values: FloatArray) {
@@ -656,19 +679,47 @@ class SensorRepository(
         _emfState.value = _emfState.value.copy(alertThresholdUt = thresholdUt)
     }
 
-    private fun updateSolarAligner() {
+    /**
+     * Low-pass (per-component EMA, alpha 0.2) of raw accelerometer samples
+     * into [lastGravity], used only when no dedicated TYPE_GRAVITY sensor
+     * exists. Responsive enough that the aligner tilt tracks the phone
+     * immediately, smooth enough to reject hand tremor.
+     */
+    private fun updateGravityFallback(values: FloatArray) {
+        if (values.size < 3) return
+        val prev = lastGravity
+        lastGravity = if (prev == null || prev.size < 3) {
+            values.copyOf()
+        } else {
+            floatArrayOf(
+                prev[0] + 0.2f * (values[0] - prev[0]),
+                prev[1] + 0.2f * (values[1] - prev[1]),
+                prev[2] + 0.2f * (values[2] - prev[2])
+            )
+        }
+    }
+
+    private fun updateSolarAligner(force: Boolean = false) {
+        if (!force && !solarAlignerGate.allow()) return
         val comp = compassState.value ?: return
+        val gravity = lastGravity ?: return
         val current = _solarAlignerState.value
-        val curAz = comp.azimuthDeg
-        val curTilt = calculateTiltDeg(comp.pitchDeg, comp.rollDeg)
+
+        // Tilt is computed cleanly from the raw gravity vector
+        // (TYPE_GRAVITY, or the low-pass filtered accelerometer fallback) —
+        // not from compass pitch/roll, which come from the AXIS_X/AXIS_Z
+        // remapped orientation and can freeze the readout when the azimuth
+        // stays put. Azimuth still comes from the compass.
+        val rawTilt = calculateTiltFromGravity(gravity[0], gravity[1], gravity[2])
 
         // Low-pass filter before deriving deltas: azimuth along the
-        // shortest arc (handles 0°/360° wrap), tilt linearly. This keeps
-        // the reticle and the numeric readouts from jittering on raw
-        // sensor noise.
-        val smoothedAzimuth = smoothAzimuthDeg(solarAzimuthDeg, curAz, 0.12f)
+        // shortest arc (handles 0°/360° wrap, alpha 0.12), tilt linearly
+        // (alpha 0.2, see solarTiltFilter). This keeps the reticle and the
+        // numeric readouts from jittering on raw sensor noise without
+        // making tilt sluggish.
+        val smoothedAzimuth = smoothAzimuthDeg(solarAzimuthDeg, comp.azimuthDeg, 0.12f)
         solarAzimuthDeg = smoothedAzimuth
-        val smoothedTilt = solarTiltFilter.update(curTilt)
+        val smoothedTilt = solarTiltFilter.update(rawTilt)
 
         val azDelta = shortestAngleDeltaDeg(current.targetAzimuthDeg, smoothedAzimuth)
         val tiltDelta = current.targetTiltDeg - smoothedTilt
@@ -688,7 +739,7 @@ class SensorRepository(
             targetAzimuthDeg = azimuthDeg,
             targetTiltDeg = tiltDeg
         )
-        updateSolarAligner()
+        updateSolarAligner(force = true)
     }
 
     private fun processStepCounter(totalSteps: Long) {

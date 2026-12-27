@@ -253,7 +253,7 @@
     <string name="aligner_azimuth_label">AZIMUT</string>
     <string name="aligner_tilt_label">INCLINAISON</string>
     <string name="aligner_current_format">%1$.1f°</string>
-    <string name="aligner_target_delta_format">CIBLE %1$.0f° • Δ %2$+.1f°</string>
+    <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
     <string name="set_target_alignment_title">Définir l\'alignement cible</string>
     <string name="target_azimuth_label">Azimut cible (°)</string>
     <string name="target_tilt_label">Inclinaison cible (°)</string>

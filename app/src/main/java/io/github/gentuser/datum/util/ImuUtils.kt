@@ -94,6 +94,29 @@ fun calculateTiltDeg(pitchDeg: Float, rollDeg: Float): Float {
 }
 
 /**
+ * Physical tilt of the device screen plane from horizontal, computed
+ * directly from the raw gravity vector (gx, gy, gz) — e.g. `TYPE_GRAVITY`
+ * or a low-pass filtered `TYPE_ACCELEROMETER` reading:
+ *
+ *     tilt = acos(clamp(gz / gMag, -1f, 1f))   in degrees
+ *
+ * 0° = flat horizontal (screen facing up, parallel to the surface),
+ * 90° = vertical. Using `|gz|` folds screen-down orientations onto the
+ * same 0..90° panel tilt (the angle between the screen plane and the
+ * horizontal), so the result always stays in 0..90° and moves smoothly
+ * as the device is tilted either way. Returns 0° for a zero vector.
+ *
+ * Unlike deriving tilt from remapped orientation pitch/roll, this is
+ * independent of the azimuth coordinate remapping.
+ */
+fun calculateTiltFromGravity(gx: Float, gy: Float, gz: Float): Float {
+    val gMag = sqrt(gx * gx + gy * gy + gz * gz)
+    if (gMag == 0f) return 0f
+    val cosTilt = (abs(gz) / gMag).coerceIn(-1f, 1f)
+    return Math.toDegrees(Math.acos(cosTilt.toDouble())).toFloat()
+}
+
+/**
  * Calculates smallest angle difference between target and current azimuth (handling 0/360 wrap).
  */
 fun shortestAngleDeltaDeg(targetDeg: Float, currentDeg: Float): Float {
