@@ -94,26 +94,51 @@ fun calculateTiltDeg(pitchDeg: Float, rollDeg: Float): Float {
 }
 
 /**
- * Physical tilt of the device screen plane from horizontal, computed
- * directly from the raw gravity vector (gx, gy, gz) — e.g. `TYPE_GRAVITY`
- * or a low-pass filtered `TYPE_ACCELEROMETER` reading:
+ * Signed physical tilt of the device screen plane from horizontal,
+ * computed directly from the raw gravity vector (gx, gy, gz) — e.g.
+ * `TYPE_GRAVITY` or a low-pass filtered `TYPE_ACCELEROMETER` reading:
  *
- *     tilt = acos(clamp(gz / gMag, -1f, 1f))   in degrees
+ *     tilt = atan2(gy, gz)   in degrees
  *
- * 0° = flat horizontal (screen facing up, parallel to the surface),
- * 90° = vertical. Using `|gz|` folds screen-down orientations onto the
- * same 0..90° panel tilt (the angle between the screen plane and the
- * horizontal), so the result always stays in 0..90° and moves smoothly
- * as the device is tilted either way. Returns 0° for a zero vector.
+ * `gx` (roll) does not affect the forward/backward panel tilt, so only
+ * the (gy, gz) plane is used. The result is signed so tilting opposite
+ * to the target is distinguishable from tilting toward it, unlike an
+ * unsigned `acos(|gz| / gMag)` which folds -35° onto +35°:
+ *
+ *  - 0° = flat horizontal (gz ≈ +9.81, gy ≈ 0)
+ *  - positive = top edge higher than the bottom edge, screen facing
+ *    away/up like a solar panel facing the sun (gy > 0)
+ *  - negative = top edge lower than the bottom edge (gy < 0)
+ *
+ * Range is -180°..180° (-90°..90° for normal screen-up tilts). Returns
+ * 0° for a zero vector.
  *
  * Unlike deriving tilt from remapped orientation pitch/roll, this is
  * independent of the azimuth coordinate remapping.
  */
 fun calculateTiltFromGravity(gx: Float, gy: Float, gz: Float): Float {
-    val gMag = sqrt(gx * gx + gy * gy + gz * gz)
-    if (gMag == 0f) return 0f
-    val cosTilt = (abs(gz) / gMag).coerceIn(-1f, 1f)
-    return Math.toDegrees(Math.acos(cosTilt.toDouble())).toFloat()
+    if (gx == 0f && gy == 0f && gz == 0f) return 0f
+    val tiltDeg = Math.toDegrees(atan2(gy.toDouble(), gz.toDouble())).toFloat()
+    return tiltDeg
+}
+
+/**
+ * Panel-facing azimuth for the Solar / Antenna Aligner, from the raw
+ * compass azimuth.
+ *
+ * The compass azimuth follows the phone's top edge. When the phone rests
+ * flat on top of a panel/dish (screen facing up toward the sky/sun, top
+ * edge higher than the bottom edge), the top edge points uphill — in the
+ * horizontal projection opposite to the direction the panel faces. E.g.
+ * a panel facing South (`180°`) has its top edge pointing North (`0°`
+ * raw), and a panel facing North (`0°`) has its top edge pointing South
+ * (`180°` raw). The facing azimuth is therefore the raw azimuth turned
+ * through `180°`. Input is expected in `0..360°` (as published by the
+ * compass smoothing); negative results are normalized back into range.
+ */
+fun calculatePanelAzimuthDeg(rawAzimuthDeg: Float): Float {
+    val panelAzimuth = (rawAzimuthDeg + 180f) % 360f
+    return if (panelAzimuth < 0f) panelAzimuth + 360f else panelAzimuth
 }
 
 /**

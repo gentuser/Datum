@@ -254,6 +254,7 @@
     <string name="aligner_tilt_label">INCLINAÇÃO</string>
     <string name="aligner_current_format">%1$.1f°</string>
     <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
+    <string name="aligner_how_to_use">Como usar: coloque o telefone deitado sobre o painel (ecrã virado para o céu/sol, borda superior para cima) e centre a mira.</string>
     <string name="set_target_alignment_title">Definir alinhamento alvo</string>
     <string name="target_azimuth_label">Azimute alvo (°)</string>
     <string name="target_tilt_label">Inclinação alvo (°)</string>

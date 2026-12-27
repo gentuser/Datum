@@ -39,6 +39,7 @@ import io.github.gentuser.datum.util.calculateDistanceMeters
 import io.github.gentuser.datum.util.calculateHeatIndexC
 import io.github.gentuser.datum.util.calculateMagnitude
 import io.github.gentuser.datum.util.calculateMagneticFluxUt
+import io.github.gentuser.datum.util.calculatePanelAzimuthDeg
 import io.github.gentuser.datum.util.calculatePitchDeg
 import io.github.gentuser.datum.util.calculateRollDeg
 import io.github.gentuser.datum.util.calculateTiltFromGravity
@@ -231,13 +232,14 @@ class SensorRepository(
     private val compassRollFilter = EmaFilter(0.18f)
     private val compassGate = RateGate(33L)
     private val solarAlignerGate = RateGate(33L)
-    // Solar aligner smoothing: circular EMA for azimuth (alpha 0.12) so
-    // 0°/360° crossings glide, scalar EMA for tilt at alpha 0.2 so tilting
-    // the phone up/down moves INCLINAZIONE immediately instead of lagging
-    // behind a heavy filter. Null azimuth means "no sample yet" — the
-    // first reading passes through untouched.
+    // Solar aligner smoothing: circular EMA for azimuth (alpha 0.08) so
+    // 0°/360° crossings glide along the shortest arc, and scalar EMA for
+    // tilt at the same alpha 0.08. The low alpha gives the reticle and the
+    // AZIMUT / INCLINAZIONE readouts physical inertia, so holding the
+    // phone by hand does not jitter them. Null azimuth means "no sample
+    // yet" — the first reading passes through untouched.
     private var solarAzimuthDeg: Float? = null
-    private val solarTiltFilter = EmaFilter(0.2f)
+    private val solarTiltFilter = EmaFilter(0.08f)
 
     private val spiritPitchFilter = EmaFilter(0.18f)
     private val spiritRollFilter = EmaFilter(0.18f)
@@ -710,18 +712,32 @@ class SensorRepository(
         // not from compass pitch/roll, which come from the AXIS_X/AXIS_Z
         // remapped orientation and can freeze the readout when the azimuth
         // stays put. Azimuth still comes from the compass.
-        val rawTilt = calculateTiltFromGravity(gravity[0], gravity[1], gravity[2])
+        // Signed, so a panel tilted the wrong way (top edge lower) reads
+        // negative instead of folding onto the target.
+        val tiltDeg = calculateTiltFromGravity(gravity[0], gravity[1], gravity[2])
+
+        // Panel-facing azimuth: the compass azimuth follows the top edge,
+        // which points uphill when the phone rests flat on a panel, so the
+        // direction the panel faces is 180° away from the raw reading
+        // (raw 0°/North top edge = panel facing South 180°). Convert before
+        // smoothing so the EMA runs in the panel frame. See
+        // calculatePanelAzimuthDeg.
+        val rawAzimuth = comp.azimuthDeg
+        val panelAzimuth = calculatePanelAzimuthDeg(rawAzimuth)
 
         // Low-pass filter before deriving deltas: azimuth along the
-        // shortest arc (handles 0°/360° wrap, alpha 0.12), tilt linearly
-        // (alpha 0.2, see solarTiltFilter). This keeps the reticle and the
-        // numeric readouts from jittering on raw sensor noise without
-        // making tilt sluggish.
-        val smoothedAzimuth = smoothAzimuthDeg(solarAzimuthDeg, comp.azimuthDeg, 0.12f)
+        // shortest arc (handles 0°/360° wrap, alpha 0.08), tilt linearly
+        // (alpha 0.08, see solarTiltFilter). The heavy inertia keeps the
+        // reticle and the numeric readouts from jittering on raw sensor
+        // noise when holding the phone by hand.
+        val smoothedAzimuth = smoothAzimuthDeg(solarAzimuthDeg, panelAzimuth, 0.08f)
         solarAzimuthDeg = smoothedAzimuth
-        val smoothedTilt = solarTiltFilter.update(rawTilt)
+        val smoothedTilt = solarTiltFilter.update(tiltDeg)
 
         val azDelta = shortestAngleDeltaDeg(current.targetAzimuthDeg, smoothedAzimuth)
+        // Signed on purpose: a backward tilt (current < 0 vs a positive
+        // target) yields a large positive delta instead of folding onto
+        // the target, so the reticle moves away from the center.
         val tiltDelta = current.targetTiltDeg - smoothedTilt
         val aligned = abs(azDelta) <= 2.5f && abs(tiltDelta) <= 2.5f
 

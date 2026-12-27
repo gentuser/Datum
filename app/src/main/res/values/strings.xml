@@ -283,9 +283,10 @@
     <string name="aligner_tilt_label">TILT</string>
     <string name="aligner_current_format">%1$.1f°</string>
     <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
+    <string name="aligner_how_to_use">How to use: lay the phone flat on the panel (screen facing the sky/sun, top edge up) and center the reticle.</string>
     <string name="set_target_alignment_title">Set Target Alignment</string>
     <string name="target_azimuth_label">Target Azimuth (0° - 360°)</string>
-    <string name="target_tilt_label">Target Tilt Angle (0° - 90°)</string>
+    <string name="target_tilt_label">Target Tilt Angle (-90° to +90°)</string>
     <string name="step_counter_label">STEP COUNTER</string>
     <string name="step_grant_hardware_hint">Grant hardware step counter access in Settings, or keep walking — software detection is active.</string>
     <string name="steps_this_session">STEPS THIS SESSION</string>

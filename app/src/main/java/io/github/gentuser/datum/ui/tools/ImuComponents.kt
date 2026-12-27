@@ -1198,28 +1198,50 @@ fun SolarAlignerToolView(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
+        // Title takes the full width on its own line so the long
+        // "ALLINEATORE SOLARE / ANTENNA" label never squeezes a sibling
+        // badge into a narrow, wrapping column.
+        HudLabel(
+            stringResource(R.string.solar_antenna_aligner_label),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HudLabel(stringResource(R.string.solar_antenna_aligner_label))
-            if (state.isAligned) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // Aligned badge on its own centered pill row below the title
+        // (not beside it in the title Row), so it never wraps on any
+        // language or screen width. The parent Column is centered, so
+        // the pill centers itself.
+        if (state.isAligned) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.aligned),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -1286,6 +1308,9 @@ fun SolarAlignerToolView(
                 drawLine(strokeColor.copy(alpha = 0.4f), Offset(cx, cy - radius), Offset(cx, cy + radius), 1.dp.toPx())
 
                 // Reticle offset based on Azimuth delta (x) and Tilt delta (y).
+                // Both deltas are signed (target - current): tilting
+                // backward (negative tilt vs a positive target) pushes the
+                // reticle away from the center instead of showing centered.
                 // Clamp radially so the reticle stays inside the outer circle
                 // (independent per-axis clamps would let it sit in the
                 // corners, outside the circle).
@@ -1368,6 +1393,41 @@ fun SolarAlignerToolView(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp, letterSpacing = 0.sp,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Compact "how to use" footer: the aligner assumes the phone
+        // rests flat on the panel (screen up, top edge up), which is
+        // what makes the panel-facing azimuth / tilt geometry above hold.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.aligner_how_to_use),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

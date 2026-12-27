@@ -200,7 +200,7 @@
     <string name="wifi_analyzer_label">ANALIZZATORE WI-FI</string>
     <string name="wifi_ssid_format">SSID: %1$s</string>
     <string name="wifi_band_label">BANDA</string>
-    <string name="wifi_link_speed_label">VELOCITÀ DI COLLEGAMENTO</string>
+    <string name="wifi_link_speed_label">VELOCITÀ</string>
     <string name="wifi_link_speed_format">%1$d Mbps</string>
     <string name="wifi_quality_label">QUALITÀ</string>
     <string name="wifi_quality_format">%1$d%%</string>
@@ -257,6 +257,7 @@
     <string name="aligner_tilt_label">INCLINAZIONE</string>
     <string name="aligner_current_format">%1$.1f°</string>
     <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
+    <string name="aligner_how_to_use">Come si usa: appoggia il telefono di piatto sul pannello (schermo rivolto verso il cielo/sole, lato superiore in alto) e centra il mirino.</string>
     <string name="set_target_alignment_title">Imposta allineamento target</string>
     <string name="target_azimuth_label">Azimut target (°)</string>
     <string name="target_tilt_label">Inclinazione target (°)</string>

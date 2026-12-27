@@ -254,6 +254,7 @@
     <string name="aligner_tilt_label">NEIGUNG</string>
     <string name="aligner_current_format">%1$.1f°</string>
     <string name="aligner_target_delta_format">T:%1$.0f° Δ:%2$+.1f°</string>
+    <string name="aligner_how_to_use">So verwenden: Legen Sie das Telefon flach auf das Panel (Bildschirm zum Himmel/Sonne gerichtet, obere Kante nach oben) und zentrieren Sie die Markierung.</string>
     <string name="set_target_alignment_title">Zielausrichtung einstellen</string>
     <string name="target_azimuth_label">Zielazimut (°)</string>
     <string name="target_tilt_label">Zielneigung (°)</string>

@@ -49,9 +49,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.gentuser.datum.R
@@ -90,12 +92,27 @@ fun HudCard(
 }
 
 @Composable
-fun HudLabel(text: String, color: Color = MaterialTheme.colorScheme.primary) {
+fun HudLabel(
+    text: String,
+    color: Color = MaterialTheme.colorScheme.primary,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null
+) {
     Text(
         text = text,
+        modifier = modifier,
         style = MaterialTheme.typography.labelSmall,
         color = color,
-        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing
+        fontSize = fontSize,
+        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+        textAlign = textAlign
     )
 }
 

@@ -7,6 +7,7 @@ import io.github.gentuser.datum.util.HighPassFilter
 import io.github.gentuser.datum.util.calculateDistanceMeters
 import io.github.gentuser.datum.util.calculateMagnitude
 import io.github.gentuser.datum.util.calculateMagneticFluxUt
+import io.github.gentuser.datum.util.calculatePanelAzimuthDeg
 import io.github.gentuser.datum.util.calculatePitchDeg
 import io.github.gentuser.datum.util.calculateRollDeg
 import io.github.gentuser.datum.util.calculateTiltDeg
@@ -88,27 +89,71 @@ class ImuUtilsTest {
     }
 
     @Test
-    fun tiltFromGravity_vertical_returns90() {
-        assertEquals(90f, calculateTiltFromGravity(9.8f, 0f, 0f), 0.1f)
+    fun tiltFromGravity_topEdgeRaised_isPositive() {
+        // Top edge higher than the bottom edge, screen facing away/up
+        // like a solar panel: gy > 0.
         assertEquals(90f, calculateTiltFromGravity(0f, 9.8f, 0f), 0.1f)
+        // gz = g * cos(45°), gy = g * sin(45°)
+        assertEquals(45f, calculateTiltFromGravity(0f, 6.93f, 6.93f), 0.5f)
+        // Solar-panel pose at the default target: gz = g * cos(35°),
+        // gy = g * sin(35°) reads +35° (azimuth 180° comes from compass).
+        assertEquals(35f, calculateTiltFromGravity(0f, 5.62f, 8.03f), 0.5f)
     }
 
     @Test
-    fun tiltFromGravity_halfTilt_returns45() {
-        // gz = g * cos(45°), horizontal component = g * sin(45°)
-        assertEquals(45f, calculateTiltFromGravity(6.93f, 0f, 6.93f), 0.5f)
+    fun tiltFromGravity_topEdgeLowered_isNegative() {
+        // Top edge lower than the bottom edge: gy < 0.
+        assertEquals(-90f, calculateTiltFromGravity(0f, -9.8f, 0f), 0.1f)
+        // Same magnitude as the raised case, opposite sign — the unsigned
+        // acos(|gz|) version folded these two together.
+        assertEquals(-45f, calculateTiltFromGravity(0f, -6.93f, 6.93f), 0.5f)
     }
 
     @Test
-    fun tiltFromGravity_screenDownFlat_returnsZero() {
-        // Folded to 0..90°: a face-down flat device is the same panel tilt
-        // as face-up flat, not 180°.
-        assertEquals(0f, calculateTiltFromGravity(0f, 0f, -9.8f), 0.1f)
+    fun tiltFromGravity_rollOnly_returnsZero() {
+        // gx is the roll axis and must not affect forward/backward tilt.
+        assertEquals(0f, calculateTiltFromGravity(9.8f, 0f, 0f), 0.1f)
     }
 
     @Test
     fun tiltFromGravity_zeroVector_returnsZero() {
         assertEquals(0f, calculateTiltFromGravity(0f, 0f, 0f), 0.001f)
+    }
+
+    @Test
+    fun panelAzimuth_topEdgeNorth_panelFacesSouth() {
+        // Phone flat on a panel facing South: the top edge points
+        // North (raw azimuth 0°), the panel faces South (180°).
+        assertEquals(180f, calculatePanelAzimuthDeg(0f), 0.001f)
+        // And the reverse: top edge South (180°) = panel facing North (0°).
+        assertEquals(0f, calculatePanelAzimuthDeg(180f), 0.001f)
+    }
+
+    @Test
+    fun panelAzimuth_wrapsAround360() {
+        assertEquals(315f, calculatePanelAzimuthDeg(135f), 0.001f)
+        assertEquals(179f, calculatePanelAzimuthDeg(359f), 0.001f)
+        assertEquals(270f, calculatePanelAzimuthDeg(90f), 0.001f)
+        // Negative inputs are normalized: -90° ≡ 270° raw → 90° facing,
+        // -180° ≡ 180° raw → 0° facing.
+        assertEquals(90f, calculatePanelAzimuthDeg(-90f), 0.001f)
+        assertEquals(0f, calculatePanelAzimuthDeg(-180f), 0.001f)
+    }
+
+    @Test
+    fun panelPose_south35deg_reads180And35() {
+        // Verification pose: phone flat on a panel facing South,
+        // tilted +35° (top edge higher than bottom edge, screen toward
+        // the South sky). Raw compass azimuth follows the top edge
+        // (North, 0°); gravity for +35° is gy = g*sin(35°), gz = g*cos(35°).
+        val panelAzimuth = calculatePanelAzimuthDeg(0f)
+        val tilt = calculateTiltFromGravity(0f, 5.62f, 8.03f)
+        assertEquals(180f, panelAzimuth, 0.001f)
+        assertEquals(35f, tilt, 0.5f)
+        // Against the default Solar South target both deltas are ~0,
+        // so the reticle is centered.
+        assertEquals(0f, shortestAngleDeltaDeg(180f, panelAzimuth), 0.001f)
+        assertEquals(0f, 35f - tilt, 0.5f)
     }
 
     @Test

@@ -459,31 +459,70 @@ fun WifiAnalyzerToolView(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                HudLabel(stringResource(R.string.wifi_band_label))
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HudLabel(
+                    stringResource(R.string.wifi_band_label),
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 10.sp,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
                 Text(
                     commonValueRes(state.bandName)?.let { stringResource(it) } ?: state.bandName,
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                HudLabel(stringResource(R.string.wifi_link_speed_label))
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HudLabel(
+                    stringResource(R.string.wifi_link_speed_label),
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 10.sp,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
                 Text(
                     stringResource(R.string.wifi_link_speed_format, state.linkSpeedMbps),
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                HudLabel(stringResource(R.string.wifi_quality_label))
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HudLabel(
+                    stringResource(R.string.wifi_quality_label),
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 10.sp,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
                 Text(
                     stringResource(R.string.wifi_quality_format, state.qualityPercent),
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleMedium,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.tertiary
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
         }
