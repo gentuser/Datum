@@ -5,8 +5,20 @@
 #   https://d.android.com/r/tools/r8/keep-rules
 
 # If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
+# and specify the fully qualified class name of the JavaScript interface
 # class:
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# Fix IllegalAccessError on startup (androidx.startup.InitializationProvider):
+# "Class kotlin.collections.j extended by class qj is inaccessible".
+# Kotlin stdlib internal classes (e.g. CollectionsKt__IteratorsKt) extend
+# package-private superclasses (CollectionsKt__IterablesKt). Under
+# optimization.packageScope, R8 repackages some of them into a different
+# package while leaving the superclass package-private, so the subclass can
+# no longer access it. Keep kotlin.collections unobfuscated/unrepackaged so
+# such hierarchies stay in one package. (app/proguard-rules.pro is NOT read
+# by the AGP 9.3+ optimization DSL; rules must live here.)
+-keep class kotlin.collections.** { *; }
+-keep class androidx.startup.** { *; }
