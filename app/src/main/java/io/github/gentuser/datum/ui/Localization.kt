@@ -8,6 +8,13 @@ import io.github.gentuser.datum.util.Instrument
 import io.github.gentuser.datum.util.PressureTrend
 import io.github.gentuser.datum.util.normalizeAzimuthDeg
 
+// Ponte di localizzazione: enum/chiavi -> @StringRes. ATTENZIONE (audit R6):
+// le funzioni qui sotto (missingFeature*, exportErrorRes,
+// cellularNetworkLabelRes, commonValueRes, constellationLabelRes) fanno
+// match esatto su stringhe in INGLESE prodotte da SensorRepository/
+// GpsRepository; un typo rompe la traduzione in silenzio (fallback `?: raw`
+// inglese). Da sostituire con enum/sealed con labelRes(), come gia' fatto
+// per MagnetometerAccuracy, PressureTrend, Instrument e Lux.
 val CARDINAL_RES_16: List<Int> = listOf(
     R.string.cardinal_n,
     R.string.cardinal_nne,
@@ -79,6 +86,7 @@ fun Instrument.titleRes(): Int = when (this) {
     Instrument.CELLULAR_INFO -> R.string.instrument_cellular_info
 }
 
+// Fragile: uguaglianza esatta sui literal di SensorRepository.missingFeatures.
 @StringRes
 fun missingFeatureNameRes(featureName: String): Int? = when (featureName) {
     "Compass & Azimuth" -> R.string.missing_compass_name
@@ -129,6 +137,7 @@ fun standardSensorTypeRes(type: Int): Int? = when (type) {
     else -> null
 }
 
+// Fragile: dipende dai literal di SensorRepository.exportCsvToUriAsync.
 @StringRes
 fun exportErrorRes(message: String): Int? = when (message) {
     "No recorded snapshots to export" -> R.string.export_error_no_snapshots
@@ -156,6 +165,7 @@ fun commonValueRes(raw: String): Int? = when (raw) {
     else -> null
 }
 
+// Fragile: dipende dai literal di GpsRepository.getConstellationName.
 @StringRes
 fun constellationLabelRes(raw: String): Int? = when (raw) {
     "GPS" -> R.string.constellation_gps

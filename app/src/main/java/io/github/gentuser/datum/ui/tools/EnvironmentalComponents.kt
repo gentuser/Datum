@@ -68,6 +68,17 @@ import kotlin.math.abs
 import kotlin.math.log10
 
 // -----------------------------------------------------------------------------
+// Strumenti ambientali (Tool 8-11), renderizzati da InstrumentsScreen.
+// -----------------------------------------------------------------------------
+// Come in ImuComponents: composable stateless che ricevono uno stato
+// StateFlow da SensorRepository (VariometerState, LuxMeterState,
+// ProximityCounterState, ThermoHygrometerState) + callback. Le formule
+// (barometro, punto di rugiada, heat index, trend pressione) stanno in
+// util/AtmosphericUtils.kt e util/BarometricAltitude.kt.
+// Nota: ThermoHygrometerState.qualitativeLevel / getLuxCategory() in util
+// sono stringhe INGLESI duplicate: qui si usa luxCategoryRes() (localizzato)
+// e il campo del modello viene usato solo come sentinel "N/A".
+// -----------------------------------------------------------------------------
 // Tool 8: Dual Altimeter & Variometer
 // -----------------------------------------------------------------------------
 @Composable
@@ -307,6 +318,11 @@ fun DualAltimeterVariometerToolView(
         }
     }
 
+    // BUG locale (audit R5, stessa copia in DashboardScreen): "%.2f".format()
+    // senza Locale produce "1013,25" in it-IT, ma toFloatOrNull() accetta
+    // solo il punto -> la conferma fallisce e il dialog si chiude comunque.
+    // Fix: String.format(Locale.US, ...) + input.replace(',', '.') + tenere
+    // aperto il dialog su input invalido. Nessun keyboardType numerico.
     if (showQnhDialog) {
         var input by remember { mutableStateOf("%.2f".format(state.qnhHpa)) }
         AlertDialog(
@@ -394,6 +410,11 @@ fun LuxMeterToolView(
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
         ) {
+            // state.qualitativeLevel e' la stringa INGLESE di
+            // getLuxCategory() (modello): usata solo come sentinel "N/A".
+            // La label mostrata viene ricalcolata localizzata via
+            // luxCategoryRes(currentLux) — le due scale di soglie sono
+            // duplicate e possono divergere (audit R6).
             val luxLabel = if (state.sampleCount == 0L && state.qualitativeLevel == "N/A") {
                 stringResource(R.string.lux_na)
             } else {
@@ -611,6 +632,11 @@ fun ProximityCounterToolView(
 // -----------------------------------------------------------------------------
 // Tool 11: Thermo-Hygrometer & Battery Temp
 // -----------------------------------------------------------------------------
+// NOTA: HardwareSensorSupport.hasThermoHygrometer e' sempre true (fallback
+// temperatura batteria), quindi il ramo HardwareUnavailableCard qui sopra
+// e' di fatto irraggiungibile. Senza TYPE_AMBIENT_TEMPERATURE si mostra
+// batteryTempC — che vale 0.0f se registerReceiver restituisce null (vedi
+// SensorRepository.updateBatteryTemperatureFallback).
 @Composable
 fun ThermoHygrometerToolView(
     state: ThermoHygrometerState,

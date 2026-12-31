@@ -13,6 +13,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+// Repository GPS/GNSS, separata da SensorRepository: LocationListener su
+// GPS_PROVIDER (fallback NETWORK_PROVIDER) + GnssStatus.Callback per il radar
+// satelliti. Chiamata da MainActivity.DatumApp su ON_START/ON_STOP (e da
+// DashboardViewModel.onCleared). Stato: fix, gnssRadarState, isAvailable.
+// ATTENZIONE (audit R1): start() ritorna senza retry se manca il permesso o
+// nessun provider e' abilitato; chi concede il permesso in sessione non
+// riavvia il GPS finche' non si va in background e si torna. Vedi anche i
+// commenti su start()/onProviderEnabled() qui sotto.
 class GpsRepository(context: Context) : LocationListener {
 
     private val appContext = context.applicationContext
@@ -66,6 +74,11 @@ class GpsRepository(context: Context) : LocationListener {
             appContext, android.Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
 
+    // BUG R1 (audit): se il permesso manca o nessun provider e' abilitato,
+    // ritorna lasciando running=false. PermissionGate non richiama start()
+    // dopo il grant, quindi il GPS resta spento fino al prossimo ON_START.
+    // runCatching su registerGnssStatusCallback inghiotte l'errore e running
+    // viene comunque impostato a true (righe qui sotto).
     fun start() {
         if (running) return
         if (!hasLocationPermission()) {
@@ -121,10 +134,16 @@ class GpsRepository(context: Context) : LocationListener {
         _isAvailable.value = false
     }
 
+    // satelliteCount e' una plain var condivisa con onSatelliteStatusChanged
+    // (che riscrive _fix con copy(satellites=...)): sovrascritture
+    // concorrenti tra i due callback possono perdere un aggiornamento.
     override fun onLocationChanged(location: Location) {
         _fix.value = location.toGpsFix(satelliteCount)
     }
 
+    // BUG R1 (audit): imposta solo _isAvailable=true senza richiedere update
+    // se start() aveva fallito per provider disabilitato: isAvailable puo'
+    // risultare true mentre running==false e nessun fix arriva.
     override fun onProviderEnabled(provider: String) {
         _isAvailable.value = true
     }
@@ -150,6 +169,8 @@ private fun Location.toGpsFix(satellites: Int): GpsFix = GpsFix(
     timeMillis = time
 )
 
+// Nomi costellazione in inglese: la UI li rimappa a R.string via
+// Localization.constellationLabelRes() con uguaglianza esatta (audit R6).
 private fun getConstellationName(type: Int): String {
     return when (type) {
         GnssStatus.CONSTELLATION_GPS -> "GPS"

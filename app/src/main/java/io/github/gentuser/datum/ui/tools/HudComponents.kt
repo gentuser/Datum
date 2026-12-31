@@ -71,6 +71,15 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 
+// -----------------------------------------------------------------------------
+// Primitive HUD condivise: HudCard/HudLabel/HudValue, CompassDial,
+// AltimeterDial, StatusDot, DataLoggingCard.
+// Usate da DashboardScreen e da tutti i ToolView in Imu/Environmental/
+// VirtualRadioComponents. Nessuno stato di dominio qui: i composable
+// ricevono valori già calcolati (StateFlow) e delegano le azioni via callback.
+// Previews: solo DataLoggingCard (Idle/Recording/Ready) — gli altri
+// composable non hanno @Preview e non hanno testTag (audit accessibilità).
+// -----------------------------------------------------------------------------
 @Composable
 fun HudCard(
     modifier: Modifier = Modifier,
@@ -144,6 +153,11 @@ fun CompassDial(
     // not recompose the parent. rotate() accepts any angle, so advancing
     // by the shortest arc avoids the 359° → 0° jump. Inertia now comes
     // from the repository's circular EMA (alpha 0.12), not a spring.
+    // NOTE (audit): `unwrapped` e' stato `remember` senza key: sopravvive
+    // a cambi di sorgente e a azimuthDeg == null (ago fermo sull'ultimo
+    // valore). La Box sotto forza `.size(280.dp)`, che prevale su ogni
+    // dimensione passata dal chiamante (size(260.dp) in CompassToolView,
+    // height(240.dp) in DashboardScreen): il dial e' sempre 280x280 dp.
     val unwrapped = remember { floatArrayOf(azimuthDeg?.let { normalizeAzimuthDeg(it) } ?: 0f) }
     val target = azimuthDeg?.let { normalizeAzimuthDeg(it) }
 
@@ -246,6 +260,11 @@ fun CompassDial(
  */
 @Composable
 private fun CompassDegreeText(azimuthDeg: Float?, primary: Color, tickColor: Color) {
+    // Deadband 0.3°: `displayed` parte da 0f, quindi un primo azimut di
+    // 359°/1°/350° resta mostrato come 000° finche' non si muove di
+    // >= 0.3° dal valore stale. Se azimuthDeg diventa null, si mostra
+    // comunque l'ultimo valore (il ramo else mostra "no data" solo per
+    // il Text, ma displayed non viene resettato).
     var displayed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(azimuthDeg) {
         val target = azimuthDeg?.let { normalizeAzimuthDeg(it) } ?: return@LaunchedEffect
@@ -296,6 +315,10 @@ fun AltimeterDial(
                 )
             }
         } else {
+            // "%.1f".format() senza Locale: il separatore decimale segue il
+            // locale di sistema (inconsistente con stringResource(format_1f)
+            // altrove). `unit` default "m" e' hardcoded: i chiamanti non lo
+            // passano mai, quindi la localizzazione delle unita' e' bypassata.
             HudValue(
                 value = "%.1f".format(valueM),
                 unit = unit,
@@ -327,6 +350,10 @@ fun DataLoggingCard(
     onClearLogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // ATTENZIONE (audit, da verificare su dispositivo): la key
+    // `state.recordCount` ricrea questo stato ad ogni record (2 Hz) mentre
+    // il LaunchedEffect sottostante e' keyed solo su isRecording/startedAtMs
+    // e non si rilancia: il tick puo' scrivere su uno stato orfano.
     var elapsedMs by remember(state.isRecording, state.startedAtMs, state.recordCount) {
         val initial = when {
             state.isRecording && state.startedAtMs != null ->

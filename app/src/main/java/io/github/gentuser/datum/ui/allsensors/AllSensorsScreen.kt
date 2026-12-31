@@ -49,6 +49,12 @@ private val STANDARD_SENSOR_TYPES = listOf(
     Sensor.TYPE_STEP_DETECTOR
 )
 
+// Tab 3: inventario hardware. `sensors` e' lo snapshot calcolato in
+// SensorRepository.init (non un flusso): sensori dinamici aggiunti dopo
+// non compaiono mai. `readings` e' aggiornato a 100 ms (gate), quindi
+// collectAsState() qui ricompone la LazyColumn a ritmo di sensore.
+// STANDARD_SENSOR_TYPES duplica Localization.standardSensorTypeRes():
+// aggiungere un tipo standard va fatto in entrambi i posti.
 @Composable
 fun AllSensorsScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier) {
     val sensors = viewModel.sensorRepository.sensors

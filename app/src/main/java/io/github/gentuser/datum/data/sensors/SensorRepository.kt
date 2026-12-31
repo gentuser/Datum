@@ -74,6 +74,40 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 
+/**
+ * God-object del layer hardware: unico [SensorEventListener] per tutti i
+ * sensori fisici, più polling Wi-Fi/telefonia, microfono e data logger CSV.
+ *
+ * Flusso dati (vedi anche DashboardViewModel / MainActivity.DatumApp):
+ *  - `MainActivity` chiama [start] su ON_START e [stop] su ON_STOP.
+ *  - [onSensorChanged] alimenta filtri EMA e [RateGate] per canale e pubblica
+ *    gli stati derivati come [StateFlow] (`compassState`, `spiritLevelState`,
+ *    `seismographState`, `emfState`, `solarAlignerState`, `stepCounterState`,
+ *    `variometerState`, `luxMeterState`, `proximityCounterState`,
+ *    `thermoHygrometerState`, `readings`, `pressureHpa`, `qnhHpa`).
+ *  - [startRadioPolling] (Dispatchers.IO, ogni 2 s) pubblica
+ *    `wifiSignalState` / `cellularSignalState`.
+ *  - [startSoundLevelMeter] (Dispatchers.IO) pubblica `soundLevelState`.
+ *  - [startDataLogging] (Dispatchers.Default, ogni 500 ms) pubblica
+ *    `dataLoggingState`, campionando l'ultimo [GpsFix] via lambda.
+ *
+ * ATTENZIONE — confinamento thread (audit):
+ *  - I callback sensore non passano un Handler esplicito: il codice non
+ *    garantisce che arrivino sempre sul main thread.
+ *  - `audioJob`, `radioJob` e `loggingJob` girano su IO/Default e toccano
+ *    stato mutabile non sincronizzato (`soundDbFilter`, `soundGate`,
+ *    `pendingSound*`, `telephonyCallbacks`) anche letto/resettato dalla UI.
+ *    I filtri EMA/RateGate dichiarano esplicitamente "not thread-safe".
+ *  - [start] registra i sensori ma NON riavvia audio/logging/sismografo
+ *    interrotti da [stop]; i filtri EMA e gli ultimi vettori
+ *    (`lastAccelerometer`, `lastMagnetometer`, `lastGravity`) non vengono
+ *    resettati al riavvio.
+ *
+ * Costruito una sola volta per ViewModel (vedi `DashboardViewModel.init`):
+ * `sensors`, `hardwareSupport` e `missingFeatures` sono snapshot calcolati
+ * in costruzione, quindi sensori dinamici aggiunti dopo non compaiono mai.
+ * Usa sempre `applicationContext`: non trattenere il Context dell'Activity.
+ */
 class SensorRepository(
     private val context: Context,
     private val scope: CoroutineScope
@@ -302,6 +336,14 @@ class SensorRepository(
         }
     }
 
+    /**
+     * Avvia sensori + radio polling + fallback temperatura batteria.
+     * Idempotente via [running]. Chiamato solo da `DatumApp` su ON_START:
+     * non riavvia audio/logging/sismografo interrotti da [stop] e non
+     * resetta filtri EMA/gate/vettori cached — lo stato si riavvia “sporco”.
+     * Il ritorno di `registerListener` viene ignorato (es. permesso
+     * ACTIVITY_RECOGNITION mancante su TYPE_STEP_COUNTER/DETECTOR).
+     */
     fun start() {
         if (running) return
         running = true
@@ -333,7 +375,16 @@ class SensorRepository(
         startRadioPolling()
     }
 
-    /** Idempotent full teardown: sensors, audio, radio polling, logging, countdown. */
+    /**
+     * Idempotent full teardown: sensors, audio, radio polling, logging, countdown.
+     * Chiamato su ON_STOP, onDispose e onCleared (i richiami extra sono no-op
+     * perche' [running] e' gia' false). NOTE (audit R2): cancella
+     * [countdownJob] ma non riporta `SeismographStatus` a IDLE — se ON_STOP
+     * arriva durante COUNTDOWN/CALIBRATING, la UI resta bloccata su
+     * “Starting in 3…” a ripresa. `radioJob?.cancel()` non fa join: il loop
+     * puo' completare un giro di `updateCellularInfo()` dopo
+     * `unregisterAllTelephonyCallbacks()`.
+     */
     fun stop() {
         if (!running) return
         running = false
@@ -347,6 +398,10 @@ class SensorRepository(
         radioJob = null
     }
 
+    // Entry point di tutti i sensori. Nessun Handler: il thread di consegna
+    // non e' garantito dal codice. Alcuni rami sotto usano indexing diretto
+    // (event.values[0]/[1]/[2], es. TYPE_GRAVITY/ACCELEROMETER) mentre altri
+    // usano getOrNull: un evento con array corto crasherebbe qui.
     override fun onSensorChanged(event: SensorEvent) {
         val info = event.sensor.toSensorInfo()
         val reading = SensorReading(
@@ -536,6 +591,11 @@ class SensorRepository(
         )
     }
 
+    // Macchina a stati: IDLE -> COUNTDOWN (3 s) -> CALIBRATING (1 s, media
+    // di calibrationSamples come baselineOffset) -> RECORDING. PAUSED via
+    // pauseSeismograph(). Se non arrivano campioni in CALIBRATING la baseline
+    // resta 0f in silenzio. countdownJob vive su `scope` (viewModelScope):
+    // cancellato da stop()/reset()/pause, ma stop() non resetta lo status.
     fun startSeismographCountdown() {
         if (_seismographState.value.status == SeismographStatus.RECORDING) return
         countdownJob?.cancel()
@@ -783,6 +843,10 @@ class SensorRepository(
         )
     }
 
+    // Fallback solo senza TYPE_STEP_COUNTER/DETECTOR: picco di modulo
+    // accelerometro > 12.5 m/s^2 con refractory 350 ms. Senza isteresi e
+    // con soglia vicina a 1g (~9.81) e' rumoroso; setAudioPermissionGranted/
+    // setActivityPermissionGranted restano metodi morti (la UI usa .copy()).
     private fun processFallbackStepDetector(values: FloatArray, nowMs: Long) {
         if (sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null ||
             sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null) return
@@ -801,6 +865,12 @@ class SensorRepository(
         }
     }
 
+    // BUG noto (audit R4): se nessun evento TYPE_STEP_COUNTER e' ancora
+    // arrivato, `current.totalHardwareSteps == 0L` e `initialHardwareSteps`
+    // diventa 0L non-null; il prossimo processStepCounter() calcola
+    // `session = totalSteps - 0` (passi cumulati dal boot) invece di 0.
+    // Fix atteso: `initialHardwareSteps = null` qui, lasciando che il
+    // prossimo evento hardware fissi il baseline.
     fun resetStepCounter() {
         val current = _stepCounterState.value
         _stepCounterState.value = current.copy(
@@ -973,6 +1043,9 @@ class SensorRepository(
         )
     }
 
+    // Fallback: senza TYPE_AMBIENT_TEMPERATURE si mostra la temperatura
+    // batteria. Se registerReceiver restituisce null, il default 0 qui sotto
+    // produce 0.0 °C invece di "no data" — serve un sentinel null (audit).
     private fun updateBatteryTemperatureFallback() {
         val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
@@ -990,6 +1063,12 @@ class SensorRepository(
         if (!granted) stopSoundLevelMeter()
     }
 
+    // Loop microfono su Dispatchers.IO. `soundDbFilter`, `soundGate` e i
+    // `pendingSound*` sono condivisi con resetSoundStats()/stopSoundLevelMeter()
+    // chiamati dalla UI senza sincronizzazione; all'avvio non vengono
+    // resettati (min/max/peak della sessione precedente possono trapelare).
+    // `audioJob?.cancel()` non fa join: un secondo AudioRecord puo' partire
+    // mentre il primo rilascia il microfono.
     fun startSoundLevelMeter() {
         if (_soundLevelState.value.isRecording) return
         val hasPerm = ContextCompat.checkSelfPermission(
@@ -1087,6 +1166,12 @@ class SensorRepository(
     /**
      * Starts periodic logging. [gpsFixProvider] is sampled on every tick
      * rather than captured once, so each record uses the latest GPS fix.
+     *
+     * ATTENZIONE: `DataLoggingState.logRecords` cresce in RAM senza cap e
+     * `sampleDataLogRecord()` fa `logRecords + record` a ogni tick (2 Hz)
+     * -> memoria illimitata e copia O(n) per record (O(n^2) complessivo).
+     * Nessun foreground service: ON_STOP chiama [stop] -> [stopDataLogging]
+     * e la registrazione si interrompe silenziosamente (audit R3).
      */
     fun startDataLogging(gpsFixProvider: () -> GpsFix?) {
         if (_dataLoggingState.value.isRecording) return
@@ -1183,6 +1268,12 @@ class SensorRepository(
         }
     }
 
+    // Scrive lo snapshot corrente su Dispatchers.IO. Nessuna guardia di
+    // re-entrancy: due lanci paralleli scrivono sullo stesso Uri e si
+    // sovrascrivono; durante la registrazione esporta uno snapshot mentre i
+    // record continuano ad accumularsi. I messaggi di errore sono stringhe
+    // inglesi mappate a R.string da ui/exportErrorRes() via uguaglianza
+    // esatta (audit R6).
     suspend fun exportCsvToUriAsync(context: Context, uri: Uri): Boolean {
         val snapshot = _dataLoggingState.value.logRecords
         if (snapshot.isEmpty()) {
@@ -1316,7 +1407,11 @@ class SensorRepository(
         }
     }
 
-    /** Keep one TelephonyCallback (API 31+) registered per active subscription. */
+    // Keep one TelephonyCallback (API 31+) registered per active subscription.
+    // ATTENZIONE: gira su radioJob (Dispatchers.IO, ogni 2 s) mentre
+    // unregisterAllTelephonyCallbacks() gira su main in stop(): la mappa
+    // `telephonyCallbacks` (mutableMapOf, non sincronizzata) e' condivisa
+    // tra i due thread -> possibile ConcurrentModificationException (audit R2).
     private fun syncTelephonyCallbacks(subs: List<SubscriptionInfo>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val desired = subs.map { it.subscriptionId }.toSet()

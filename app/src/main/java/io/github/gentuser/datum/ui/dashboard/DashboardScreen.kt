@@ -60,6 +60,15 @@ import io.github.gentuser.datum.ui.tools.StatusDot
 import io.github.gentuser.datum.util.generateCsvFileName
 import io.github.gentuser.datum.util.normalizeAzimuthDeg
 
+// Schermata Dashboard (tab 1): riepilogo hardware, DataLoggingCard,
+// widget GPS (dietro PermissionGate), bussola e altimetro barometrico.
+// `caps`/`hw`/`missing` sono snapshot calcolati in SensorRepository.init:
+// se un sensore dinamico compare dopo, la schermata non lo vede mai.
+// `collectAsState()` (non WithLifecycle) su 7 flussi. Il permesso GPS qui
+// e' locale a questa schermata: concederlo NON richiama
+// gpsRepository.start() (vedi audit R1) — serve andare in background e
+// tornare. I `gpsFix!!` sotto sono protetti dai branch null/NaN ma
+// fragili: preferire smart-cast su copie locali.
 @Composable
 fun DashboardScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier) {
     val repository = viewModel.sensorRepository
@@ -153,6 +162,11 @@ fun DashboardScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier
         DataLoggingCard(
             state = dataLoggingState,
             onStartRecording = { viewModel.startDataLogging() },
+            // Stop + lancio immediato del picker SAF: se l'utente annulla
+            // (uri == null nel callback), nessun export e nessun feedback
+            // (exportStatus resta Idle). Il controllo recordCount > 0 e'
+            // solo qui in UI: l'errore "No recorded snapshots" del
+            // repository e' di fatto irraggiungibile da questa schermata.
             onStopRecording = {
                 viewModel.stopDataLogging()
                 if (viewModel.dataLoggingState.value.recordCount > 0) {
@@ -435,6 +449,9 @@ fun DashboardScreen(viewModel: DashboardViewModel, modifier: Modifier = Modifier
     }
 
     if (showQnhDialog) {
+        // BUG locale (audit R5, stessa copia in EnvironmentalComponents):
+        // format senza Locale -> "1013,25" in it-IT, ma toFloatOrNull()
+        // accetta solo il punto; la conferma fallisce e il dialog si chiude.
         var input by remember { mutableStateOf("%.2f".format(qnh)) }
         AlertDialog(
             onDismissRequest = { showQnhDialog = false },

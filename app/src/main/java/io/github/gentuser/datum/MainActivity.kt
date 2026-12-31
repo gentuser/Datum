@@ -64,6 +64,12 @@ private fun DatumApp() {
         )
     )
 
+    // Lifecycle hardware: ON_START avvia, ON_STOP ferma entrambi i
+    // repository; onDispose ferma di nuovo (stop() e' idempotente).
+    // Conseguenza: anche la rotazione (ON_STOP/ON_START) interrompe
+    // data logging e sismografo, e `start()` non resetta filtri/stati.
+    // selectedTab qui sotto e' remember (non Saveable): config change
+    // riporta alla Dashboard e azzera gli scroll state.
     DisposableEffect(lifecycleOwner) {
         val sensorRepository = viewModel.sensorRepository
         val gpsRepository = viewModel.gpsRepository

@@ -61,6 +61,16 @@ import io.github.gentuser.datum.util.mpsToKnots
 import io.github.gentuser.datum.util.satellitePolarToCartesian
 
 // -----------------------------------------------------------------------------
+// Strumenti virtuali / radio (Tool 12-15), renderizzati da InstrumentsScreen.
+// -----------------------------------------------------------------------------
+// Stato da GpsRepository (GpsFix, GnssRadarState) e SensorRepository
+// (SoundLevelState, WifiSignalState, CellularSignalState). Le conversioni
+// (m/s -> km/h/nodi, bande Wi-Fi, dB, proiezione polare satelliti) stanno in
+// util/RadioAudioUtils.kt. Le etichette di rete/operator/costellazione
+// passano da Localizzazione via uguaglianza di stringhe in inglese
+// (cellularNetworkLabelRes, commonValueRes, constellationLabelRes): fragile,
+// da sostituire con enum (audit R6).
+// -----------------------------------------------------------------------------
 // Tool 12: GPS Speedometer & GNSS Satellite Radar
 // -----------------------------------------------------------------------------
 @Composable
@@ -79,6 +89,10 @@ fun GpsSpeedometerRadarToolView(
         return
     }
 
+    // gpsFix == null (nessun fix / permission revocata) e gpsFix.speedMps
+    // == 0f (fermo, oppure Location senza hasSpeed()) sono indistinguibili
+    // qui: si mostra 0.0 in tutti i casi. Il radar usa satellitePolarToCartesian()
+    // (azimut 0 = Nord in alto, elevazione 90 = centro).
     val speedMps = gpsFix?.speedMps ?: 0f
     val speedKmh = mpsToKmh(speedMps)
     val speedKnots = mpsToKnots(speedMps)
@@ -287,6 +301,10 @@ fun SoundLevelMeterToolView(
             }
         }
 
+        // NOTA: computeSpectrumBins() NON e' una FFT vera (e' energia per
+        // chunk temporali, vedi RadioAudioUtils) e computeRmsDb() usa un
+        // offset arbitrario +90 con clamp a 0: il silenzio vale 0.0 dB e
+        // minDb mostra 0.0 invece di "—". Nome "FFT Analyzer" fuorviante.
         Text(
             text = stringResource(R.string.format_1f, state.currentDb),
             style = MaterialTheme.typography.displayLarge,
@@ -445,6 +463,10 @@ fun WifiAnalyzerToolView(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
+        // Su API 31+ senza ACCESS_FINE_LOCATION, WifiManager.connectionInfo
+        // restituisce SSID "<unknown ssid>" e BSSID 02:00:00:00:00:00:
+        // qui vengono mostrati come se fossero reali. La qualita' % usa
+        // l'euristica ((rssi+100)*2) in SensorRepository, non uno standard.
         Text(
             text = stringResource(
                 R.string.wifi_ssid_format,
@@ -532,6 +554,12 @@ fun WifiAnalyzerToolView(
 // -----------------------------------------------------------------------------
 // Tool 15: Cellular Signal Info
 // -----------------------------------------------------------------------------
+// `state.sims` viene popolato da SensorRepository.updateCellularInfo():
+// senza READ_PHONE_STATE resta la entry di fallback (slot 0, signalDbm
+// null -> "-- dBm"), ma isConnected e' comunque true e networkType
+// puo' essere "Cellular Available" anche senza servizio. Le label di
+// rete/operator passano da cellularNetworkLabelRes/commonValueRes via
+// stringhe inglesi (audit R6).
 @Composable
 fun CellularSignalToolView(
     state: CellularSignalState,

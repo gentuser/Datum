@@ -18,6 +18,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// Unica ViewModel dell'app (nessun ViewModel per-tool, nessun DI):
+// costruisce eager SensorRepository/GpsRepository in init, espone i flussi
+// e persiste la selezione strumenti in SharedPreferences (PREFS_NAME).
+// onCleared() ferma entrambi i repository (terza chiamata a stop(), oltre
+// a ON_STOP e onDispose). selectAllInstruments() e' codice morto (nessun
+// chiamante). persistSelectedInstruments() usa apply(): l'ultima modifica
+// puo' perdersi se il processo muore subito dopo il tap.
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
 
     val sensorRepository = SensorRepository(application.applicationContext, viewModelScope)
@@ -55,6 +62,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     val dataLoggingState: StateFlow<DataLoggingState> = sensorRepository.dataLoggingState
 
+    // Lambda samplata a ogni tick (500 ms) in SensorRepository: ogni record
+    // prende l'ultimo fix GPS al momento del campionamento.
     fun startDataLogging() {
         sensorRepository.startDataLogging { gpsRepository.fix.value }
     }

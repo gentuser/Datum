@@ -92,6 +92,20 @@ import io.github.gentuser.datum.util.shortestAngleDelta
 import kotlin.math.abs
 import kotlin.math.hypot
 
+// -----------------------------------------------------------------------------
+// Strumenti IMU / orientamento (Tool 1-7), renderizzati da InstrumentsScreen.
+// -----------------------------------------------------------------------------
+// Tutti i composable qui sotto sono STATELESS: ricevono uno stato derivato
+// (es. CompassState, SeismographState) prodotto da SensorRepository via
+// StateFlow + callback `onX` che delegano al repository. Nessuna logica
+// sensore vive in UI: i filtri EMA/RateGate sono in SensorRepository, tranne
+// due eccezioni documentate in-place (CompassDial e ArtificialHorizon).
+// Se `hasHardware == false` ogni tool mostra HardwareUnavailableCard.
+// I Canvas usano dimensioni fisse (200-260 dp): su schermi stretti o in
+// landscape possono sforare (vedi audit, refactor "token di dimensione").
+// Le etichette sono localizzate via R.string; i valori numerici usano
+// stringResource con formati %1$.xf (localizzati da Android).
+// -----------------------------------------------------------------------------
 @Composable
 fun HardwareUnavailableCard(
     toolName: String,
@@ -212,6 +226,9 @@ fun CompassToolView(
             }
         }
 
+        // ATTENZIONE: CompassDial applica un secondo `.size(280.dp)` sulla
+        // Box, che prevale su questo size(260.dp) — il dial e' sempre 280 dp
+        // (stesso problema per il height(240.dp) in DashboardScreen).
         CompassDial(
             azimuthDeg = compassState?.azimuthDeg,
             modifier = Modifier.size(260.dp)
@@ -444,6 +461,11 @@ fun ArtificialHorizonToolView(
     // [smoothedRoll] are only read inside the Canvas draw lambda (plus the
     // two readout Texts), so sensor updates redraw the horizon without
     // recomposing this Column or the rest of the screen.
+    // CORREZIONE audit: la frase sopra e' inexacta — smoothedPitch/Roll sono
+    // mutableFloatStateOf letti dai Text della Column, quindi ogni frame
+    // con delta != 0 ricompone questo sottoalbero (non solo redraw Canvas).
+    // Il loop resta attivo a 60 fps anche con compassState == null
+    // (return@withFrameNanos, ma while(true) continua).
     val latestCompassState by rememberUpdatedState(compassState)
     var smoothedPitch by remember { mutableFloatStateOf(0f) }
     var smoothedRoll by remember { mutableFloatStateOf(0f) }
@@ -652,6 +674,12 @@ private fun SeismographPillChip(
     }
 }
 
+// Stato: SensorRepository.startSeismographCountdown() guida
+// IDLE -> COUNTDOWN -> CALIBRATING -> RECORDING (pause -> PAUSED).
+// Il grafico disegna x/y/z (rosso/verde/blu) e magnitude (giallo) da
+// state.samples (cap 150 in SensorRepository.SEISMOGRAPH_CAPACITY),
+// clampati a ±scaleMps2. scale/alert usano chip 44dp con maxLines=1:
+// le label lunghe in DE/FR vengono troncate, non andate a capo.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SeismographToolView(
@@ -1433,6 +1461,11 @@ fun SolarAlignerToolView(
         }
     }
 
+    // Dialog custom target: `remember` dentro l'if ricrea lo stato ad ogni
+    // apertura (se state cambia con dialog aperto, input non si aggiorna).
+    // `toFloatOrNull()` accetta solo il punto decimale e `setSolarTarget()`
+    // non normalizza/coerciona: valori fuori 0..360 / -90..90 passano
+    // silenziosamente (audit R5). Nessun keyboardType numerico.
     if (showCustomDialog) {
         var azInput by remember { mutableStateOf(state.targetAzimuthDeg.toString()) }
         var tiltInput by remember { mutableStateOf(state.targetTiltDeg.toString()) }
@@ -1597,6 +1630,8 @@ fun StepCounterToolView(
                 text = stringResource(R.string.adjust_stride_format, state.strideLengthMeters),
                 style = MaterialTheme.typography.bodySmall
             )
+            // Slider 0.4..1.2 m, ma SensorRepository.setStrideLength()
+            // coerciona a 0.3..1.5: i due range non coincidono (audit).
             Slider(
                 value = state.strideLengthMeters,
                 onValueChange = { onSetStrideLength(it) },

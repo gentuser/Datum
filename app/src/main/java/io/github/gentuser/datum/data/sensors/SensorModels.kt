@@ -2,6 +2,14 @@ package io.github.gentuser.datum.data.sensors
 
 import io.github.gentuser.datum.util.PressureTrend
 
+// Modelli di stato puri, senza dipendenze Android: ogni data class qui e'
+// uno StateFlow pubblicato da SensorRepository (o GpsRepository per GpsFix/
+// GnssRadarState) e consumato dalle schermate Compose. Le sentinelle
+// usate per "nessun dato" sono eterogenee e fragili: Float.MAX_VALUE per
+// minLux/minDb, null per altitudini/temperature, 0f per batteryTempC se il
+// fallback batteria non legge l'intent (vedi SensorRepository).
+// I default booleani di HardwareSensorSupport/DeviceCapabilities per
+// hasThermoHygrometer/hasBatteryTemp sono costanti mascherate da capability.
 data class SensorInfo(
     val sensorId: String,
     val name: String,
@@ -56,6 +64,9 @@ data class GpsFix(
     val timeMillis: Long
 )
 
+// `label` in inglese e' codice morto: la UI usa
+// Localization.MagnetometerAccuracy.labelRes(). Il flusso parte da HIGH
+// prima di qualsiasi onAccuracyChanged (ottimismo non documentato).
 enum class MagnetometerAccuracy(val level: Int, val label: String) {
     UNRELIABLE(0, "UNRELIABLE"),
     LOW(1, "LOW"),
@@ -114,6 +125,8 @@ data class EmfState(
     val relativeFluxUt: Float get() = (fluxUt - tareOffsetUt).coerceAtLeast(0f)
 }
 
+// `name` in inglese: i preset vengono mostrati cosi' anche nelle UI
+// localizzate (i nomi dei preset non passano da R.string).
 data class SolarAlignerPreset(
     val name: String,
     val targetAzimuthDeg: Float,
@@ -156,6 +169,9 @@ data class LuxMeterState(
     val maxLux: Float = 0f,
     val avgLux: Float = 0f,
     val sampleCount: Long = 0L,
+    // Stringa inglese di AtmosphericUtils.getLuxCategory(): la UI la usa
+    // solo come sentinel "N/A" e ricalcola la label localizzata via
+    // luxCategoryRes() (due scale di soglie duplicate, audit R6).
     val qualitativeLevel: String = "N/A"
 )
 
@@ -277,6 +293,10 @@ data class DataLogRecord(
     val lux: Float? = null
 )
 
+// Error.message e' una stringa inglese mappata a R.string da
+// Localization.exportErrorRes() via uguaglianza esatta: un refactor del
+// testo rompe la localizzazione in silenzio (audit R6). Nessuna guardia di
+// re-entrancy su Exporting: vedi SensorRepository.exportCsvToUriAsync.
 sealed interface DataLogExportStatus {
     data object Idle : DataLogExportStatus
     data object Exporting : DataLogExportStatus
@@ -321,6 +341,10 @@ data class DeviceCapabilities(
     val sensorSupport: HardwareSensorSupport = HardwareSensorSupport()
 )
 
+// Stringhe in inglese prodotte da SensorRepository.missingFeatures e
+// rimappate a R.string da Localization.missingFeatureNameRes/ReasonRes
+// con uguaglianza esatta: fragile, da sostituire con enum/sealed (R6).
+// `requiredSensor` e' mostrato grezzo (es. "TYPE_MAGNETIC_FIELD").
 data class MissingFeatureInfo(
     val featureName: String,
     val requiredSensor: String,

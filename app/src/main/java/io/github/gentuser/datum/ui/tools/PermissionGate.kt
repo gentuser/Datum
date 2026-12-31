@@ -41,6 +41,15 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.github.gentuser.datum.R
 
+// Gate unico per le 4 permission pericolose (ACCESS_FINE_LOCATION,
+// RECORD_AUDIO, ACTIVITY_RECOGNITION, READ_PHONE_STATE). ATTENZIONE
+// (audit): lo stato e' rememberSaveable inizializzato una sola volta: se
+// l'utente concede da Settings dopo un diniego permanente, al ritorno
+// `granted` resta false finche' non si ricrea la composition. Non esiste
+// un callback onGranted: concedere LOCATION non richiama
+// gpsRepository.start() (bug R1). I call site in InstrumentsScreen lo
+// chiamano dentro branch `if (selected)`: rememberLauncher... andrebbe
+// dichiarato incondizionatamente in cima allo schermo.
 /**
  * State for a single dangerous permission. The system prompt is launched
  * only when [request] is invoked from a visible denial card, never at
@@ -68,6 +77,9 @@ fun rememberPermissionState(permission: String): PermissionState {
         granted = result
         if (!result) denied = true
     }
+    // Euristic fragile: `shouldShowRequestPermissionRationale` e' false
+    // anche se LocalContext non e' un'Activity (il `as?` torna null e
+    // `== true` e' false), e si azzera dopo rotazioni/grandi rientri.
     // Permanently denied == denied at least once and the system no longer
     // shows a rationale (user checked "don't ask again" / denied twice).
     val permanentlyDenied = denied &&

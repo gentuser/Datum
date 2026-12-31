@@ -55,6 +55,17 @@ import io.github.gentuser.datum.ui.tools.StepCounterToolView
 import io.github.gentuser.datum.ui.tools.ThermoHygrometerToolView
 import io.github.gentuser.datum.ui.tools.WifiAnalyzerToolView
 
+// Schermata strumenti (tab 2): rende solo gli Instrument in
+// `viewModel.selectedInstruments` (persistiti in SharedPreferences da
+// DashboardViewModel). ATTENZIONE: sottoscrive 16 StateFlow INCONDIZIONATAMENTE
+// (collectAsState, non WithLifecycle) anche per strumenti deselezionati:
+// ogni emissione a 33 ms (bussola, spirit level, sismografo) ricompone
+// tutto lo schermo. I `rememberPermissionState(...)` sono chiamati dentro
+// branch `if (selected)` (step, GPS, audio, telefono): rememberLauncher...
+// andrebbe dichiarato incondizionatamente in cima. I tool gated passano
+// `state.copy(hasPermission = true)` invece di sincronizzare il flag nel
+// repository — setActivityPermissionGranted/setAudioPermissionGranted
+// restano metodi morti.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InstrumentsScreen(
