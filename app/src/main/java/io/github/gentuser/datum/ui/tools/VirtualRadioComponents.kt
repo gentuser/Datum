@@ -590,12 +590,16 @@ fun CellularSignalToolView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // Allow wrapping: at displaySmall a long label (e.g. the Italian
+        // "Rete cellulare disconnessa") was truncated to "Rete cellulare dis…"
+        // with single-line ellipsis.
         Text(
             text = cellularNetworkLabelRes(state.networkType)?.let { stringResource(it) } ?: state.networkType,
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
         // Per-SIM blocks already show each operator; only repeat it for the
         // single-SIM / fallback rendering below.
